@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
+import { getDatabase } from "firebase/database";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAvSzHh4rCW8U4Ww3kR36YASrB2OQzeFEw",
@@ -14,3 +15,6 @@ const firebaseConfig = {
 // Verhindert, dass die App bei Hot Reload mehrfach initialisiert wird
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+
+// Realtime Database – nutzt die databaseURL aus der Konfiguration
+export const database = getDatabase(app);
