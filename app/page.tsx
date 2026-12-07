@@ -23,6 +23,12 @@ import { auth, database } from "@/lib/firebase";
 // Platzhalter-Antwort, bis der KI-Agent angebunden ist
 const PLACEHOLDER_REPLY = "Dankeschön. Ich kümmere mich später drum.";
 
+// Horizontale Streifen in der unteren Hälfte der Sonne, typisch für den 80er-Look
+// (gleiche Dekoration wie auf /auth)
+const SUN_STRIPE_MASK =
+  "linear-gradient(to bottom, #000 0 55%, transparent 55% 59%, #000 59% 67%, transparent 67% 72%, #000 72% 79%, transparent 79% 85%, #000 85% 90%, transparent 90% 97%, #000 97%)";
+const GRID_FADE_MASK = "linear-gradient(to top, #000 30%, transparent)";
+
 type ChatRole = "user" | "assistant";
 
 type ChatMessage = {
@@ -183,102 +189,137 @@ export default function HomePage() {
     await signOut(auth);
   }
 
+  // Hintergrund wie auf /auth: Verlauf von Hellblau zu Rosa
+  const backgroundClassName =
+    "relative flex h-screen items-center justify-center overflow-hidden bg-gradient-to-b from-[#9be7ff] via-[#d6f4ff] to-[#ffd1ea] px-4 py-6 font-sans sm:py-10";
+
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-zinc-500">
-        Lädt …
+      <main className={backgroundClassName}>
+        <p className="relative z-10 font-semibold text-sky-900/70">Lädt …</p>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex h-screen w-full max-w-3xl flex-col gap-4 p-4 sm:p-8">
-      {/* ---------- Kopfzeile ---------- */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-zinc-900">Chat</h1>
-          <p className="text-sm text-zinc-500">
-            Angemeldet als <span className="font-medium">{user?.email}</span>
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleClearChat}
-            disabled={messages.length === 0}
-            className="h-10 rounded-full border border-sky-300 px-4 text-sm font-medium text-sky-700 transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Chat löschen
-          </button>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="h-10 rounded-full border border-[#ff4fa3] px-4 text-sm font-medium text-[#ff4fa3] transition-colors hover:bg-[#ff4fa3] hover:text-white"
-          >
-            Abmelden
-          </button>
-        </div>
-      </header>
+    <main className={backgroundClassName}>
+      {/* ---------- Dekoration: Retro-Sonne ---------- */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-[8%] h-80 w-80 -translate-x-1/2 rounded-full opacity-80"
+        style={{
+          background: "linear-gradient(to bottom, #ff4fa3, #ff8ac4 45%, #ffb86b)",
+          maskImage: SUN_STRIPE_MASK,
+          WebkitMaskImage: SUN_STRIPE_MASK,
+        }}
+      />
 
-      {/* ---------- Chat-Fenster mit Nachrichten-Historie ---------- */}
-      <section className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-3xl border border-sky-100 bg-sky-50/60 p-4">
-        {messages.length === 0 ? (
-          <p className="m-auto text-sm text-zinc-400">
-            Noch keine Nachrichten. Schreib unten etwas, um zu starten.
-          </p>
-        ) : (
-          messages.map((message) => {
-            const isOwnMessage = message.role === "user";
-            return (
-              <div
-                key={message.id}
-                className={`flex flex-col ${isOwnMessage ? "items-end" : "items-start"}`}
-              >
-                {/* whitespace-pre-wrap: Zeilenumbrüche aus Shift+Enter bleiben sichtbar */}
+      {/* ---------- Dekoration: Neon-Gitterboden ---------- */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-10 left-1/2 h-72 w-[200%] -translate-x-1/2"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,79,163,0.45) 2px, transparent 2px), linear-gradient(90deg, rgba(255,79,163,0.45) 2px, transparent 2px)",
+          backgroundSize: "60px 40px",
+          transform: "translateX(-50%) perspective(400px) rotateX(60deg)",
+          transformOrigin: "bottom",
+          maskImage: GRID_FADE_MASK,
+          WebkitMaskImage: GRID_FADE_MASK,
+        }}
+      />
+
+      {/* ---------- Karte mit Glas-Effekt ---------- */}
+      <div className="relative z-10 flex h-full w-full max-w-3xl flex-col gap-4 rounded-3xl border border-white/70 bg-white/65 p-4 shadow-[0_0_50px_rgba(255,79,163,0.30)] backdrop-blur-xl sm:p-8">
+        {/* ---------- Kopfzeile ---------- */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="bg-gradient-to-r from-[#1cb5e0] to-[#ff4fa3] bg-clip-text text-4xl font-extrabold tracking-tight text-transparent">
+              Chat
+            </h1>
+            <p className="mt-1 text-sm text-sky-900/70">
+              Angemeldet als <span className="font-semibold">{user?.email}</span>
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleClearChat}
+              disabled={messages.length === 0}
+              className="h-10 rounded-full bg-sky-100/80 px-4 text-sm font-semibold text-sky-800/80 transition-all hover:bg-white hover:text-[#ff4fa3] hover:shadow-[0_2px_12px_rgba(255,79,163,0.35)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-sky-100/80 disabled:hover:text-sky-800/80 disabled:hover:shadow-none"
+            >
+              Chat löschen
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="h-10 rounded-full border border-[#ff4fa3] px-4 text-sm font-semibold text-[#ff4fa3] transition-colors hover:bg-[#ff4fa3] hover:text-white"
+            >
+              Abmelden
+            </button>
+          </div>
+        </header>
+
+        {/* ---------- Chat-Fenster mit Nachrichten-Historie ---------- */}
+        <section className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-sky-200 bg-white/50 p-4">
+          {messages.length === 0 ? (
+            <p className="m-auto text-sm text-sky-900/60">
+              Noch keine Nachrichten. Schreib unten etwas, um zu starten.
+            </p>
+          ) : (
+            messages.map((message) => {
+              const isOwnMessage = message.role === "user";
+              return (
                 <div
-                  className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2 ${
-                    isOwnMessage
-                      ? "rounded-br-sm bg-[#ff4fa3] text-white"
-                      : "rounded-bl-sm border border-sky-100 bg-white text-zinc-800"
-                  }`}
+                  key={message.id}
+                  className={`flex flex-col ${isOwnMessage ? "items-end" : "items-start"}`}
                 >
-                  {message.text}
+                  {/* whitespace-pre-wrap: Zeilenumbrüche aus Shift+Enter bleiben sichtbar */}
+                  <div
+                    className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2 ${
+                      isOwnMessage
+                        ? "rounded-br-sm bg-gradient-to-r from-[#ff4fa3] to-[#ff7ac0] text-white shadow-[0_4px_16px_rgba(255,79,163,0.35)]"
+                        : "rounded-bl-sm border border-sky-200 bg-white/90 text-sky-950"
+                    }`}
+                  >
+                    {message.text}
+                  </div>
+                  <span className="mt-1 px-1 text-xs text-sky-900/50">
+                    {formatTime(message.createdAt)}
+                  </span>
                 </div>
-                <span className="mt-1 px-1 text-xs text-zinc-400">
-                  {formatTime(message.createdAt)}
-                </span>
-              </div>
-            );
-          })
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </section>
+
+        {/* ---------- Fehlermeldung ---------- */}
+        {errorMessage && (
+          <p className="rounded-2xl border border-[#ff4fa3]/40 bg-[#ff4fa3]/10 px-4 py-2 text-sm text-[#c2185b]">
+            {errorMessage}
+          </p>
         )}
-        <div ref={messagesEndRef} />
-      </section>
 
-      {/* ---------- Fehlermeldung ---------- */}
-      {errorMessage && (
-        <p className="rounded-2xl border border-[#ff4fa3]/40 bg-[#ff4fa3]/10 px-4 py-2 text-sm text-[#c2185b]">
-          {errorMessage}
-        </p>
-      )}
-
-      {/* ---------- Eingabe ---------- */}
-      <form onSubmit={handleSubmit} className="flex items-end gap-2">
-        <textarea
-          value={draftText}
-          onChange={(event) => setDraftText(event.target.value)}
-          onKeyDown={handleKeyDown}
-          rows={2}
-          placeholder="Nachricht schreiben … (Shift+Enter für neue Zeile)"
-          className="max-h-40 flex-1 resize-none rounded-2xl border border-sky-200 bg-white px-4 py-3 text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-[#ff4fa3] focus:ring-4 focus:ring-[#ff4fa3]/20"
-        />
-        <button
-          type="submit"
-          disabled={isSending || draftText.trim() === ""}
-          className="h-12 rounded-2xl bg-[#ff4fa3] px-6 font-semibold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Senden
-        </button>
-      </form>
+        {/* ---------- Eingabe ---------- */}
+        <form onSubmit={handleSubmit} className="flex items-end gap-2">
+          <textarea
+            value={draftText}
+            onChange={(event) => setDraftText(event.target.value)}
+            onKeyDown={handleKeyDown}
+            rows={2}
+            placeholder="Nachricht schreiben … (Shift+Enter für neue Zeile)"
+            className="max-h-40 flex-1 resize-none rounded-2xl border border-sky-200 bg-white/80 px-4 py-3 text-sky-950 outline-none transition placeholder:text-sky-300 focus:border-[#ff4fa3] focus:ring-4 focus:ring-[#ff4fa3]/20"
+          />
+          <button
+            type="submit"
+            disabled={isSending || draftText.trim() === ""}
+            className="h-12 rounded-2xl bg-gradient-to-r from-[#ff4fa3] to-[#ff7ac0] px-6 font-semibold text-white shadow-[0_6px_24px_rgba(255,79,163,0.45)] transition hover:shadow-[0_8px_32px_rgba(255,79,163,0.65)] hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSending ? "…" : "Senden"}
+          </button>
+        </form>
+      </div>
     </main>
   );
 }
