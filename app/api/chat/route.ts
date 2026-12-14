@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminAuth } from "@/lib/firebaseAdmin";
-
-// Hinweis: firebase-admin braucht die Node.js-Laufzeit. Das ist in Next.js
-// ohnehin der Standard, daher steht hier kein "export const runtime".
-// (Mit cacheComponents in next.config ist diese Angabe sogar verboten.)
+import { verifyFirebaseIdToken } from "@/lib/verifyFirebaseToken";
 
 // Claude-Modell; lässt sich über AI_MODEL in .env.local bzw. bei Vercel überschreiben
 const AI_MODEL = process.env.AI_MODEL || "claude-sonnet-5-5";
@@ -28,13 +24,8 @@ async function getAuthenticatedUserId(request: Request) {
   const match = authorizationHeader.match(/^Bearer (.+)$/);
   if (!match) return null;
 
-  try {
-    // Prüft Signatur, Ablaufzeit und dass das Token zu "maschlernen" gehört
-    const decodedToken = await adminAuth.verifyIdToken(match[1]);
-    return decodedToken.uid;
-  } catch {
-    return null;
-  }
+  // Prüft Signatur, Ablaufzeit und dass das Token zu "maschlernen" gehört
+  return verifyFirebaseIdToken(match[1]);
 }
 
 // ---------- 2. Eingabe prüfen ----------
