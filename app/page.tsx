@@ -10,13 +10,16 @@ import {
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import {
-  onValue,
-  orderByKey,
+  onChildAdded,
+  onChildChanged,
+  onChildRemoved,
+  orderByChild,
   push,
   query,
   ref,
   remove,
   serverTimestamp,
+  type DataSnapshot,
 } from "firebase/database";
 import { auth, database } from "@/lib/firebase";
 
@@ -46,6 +49,31 @@ function getChatPath(userId: string) {
 
 function getMessagesPath(userId: string) {
   return `${getChatPath(userId)}/messages`;
+}
+
+// Wandelt einen Datenbank-Eintrag in eine ChatMessage um
+function snapshotToMessage(snapshot: DataSnapshot): ChatMessage {
+  const value = snapshot.val();
+  return {
+    id: snapshot.key ?? "",
+    role: value.role === "assistant" ? "assistant" : "user",
+    text: String(value.text ?? ""),
+    createdAt: typeof value.createdAt === "number" ? value.createdAt : null,
+  };
+}
+
+// Sortiert nach Zeitstempel. Bei gleichem Zeitstempel entscheidet die
+// Push-ID, die Firebase ebenfalls zeitlich aufsteigend vergibt.
+function sortMessagesByTimestamp(messageList: ChatMessage[]) {
+  return [...messageList].sort((first, second) => {
+    const firstTime = first.createdAt ?? Number.MAX_SAFE_INTEGER;
+    const secondTime = second.createdAt ?? Number.MAX_SAFE_INTEGER;
+    if (firstTime !== secondTime) return firstTime - secondTime;
+    // Kein localeCompare: Push-IDs müssen nach Zeichencode verglichen werden
+    if (first.id < second.id) return -1;
+    if (first.id > second.id) return 1;
+    return 0;
+  });
 }
 
 // Zeitstempel als Uhrzeit, z. B. "14:05"
@@ -84,37 +112,75 @@ export default function HomePage() {
 
   // Realtime-Listener: Jede Änderung am Chat (neue Nachricht, Löschen,
   // Änderung aus einem anderen Tab oder später vom KI-Agenten) landet sofort hier.
+  // Statt immer den ganzen Chat neu zu laden (onValue), kommt pro Ereignis
+  // nur die betroffene Nachricht an.
   useEffect(() => {
     if (!user) return;
 
-    // Push-IDs von Firebase sind zeitlich sortiert – orderByKey reicht daher
+    // Die Datenbank liefert die Nachrichten nach createdAt sortiert.
+    // Dafür braucht es ".indexOn": ["createdAt"] in den Database Rules.
     const messagesQuery = query(
       ref(database, getMessagesPath(user.uid)),
-      orderByKey()
+      orderByChild("createdAt")
     );
 
-    const unsubscribe = onValue(
+    function handleListenerError(error: Error) {
+      setErrorMessage(`Chat konnte nicht geladen werden: ${error.message}`);
+    }
+
+    // Neue Nachricht: wird beim Start einmal pro vorhandener Nachricht
+    // aufgerufen, danach für jede neu hinzukommende
+    const unsubscribeAdded = onChildAdded(
       messagesQuery,
       (snapshot) => {
-        const loadedMessages: ChatMessage[] = [];
-        snapshot.forEach((childSnapshot) => {
-          const value = childSnapshot.val();
-          loadedMessages.push({
-            id: childSnapshot.key ?? "",
-            role: value.role === "assistant" ? "assistant" : "user",
-            text: String(value.text ?? ""),
-            createdAt: typeof value.createdAt === "number" ? value.createdAt : null,
-          });
-        });
-        setMessages(loadedMessages);
+        const addedMessage = snapshotToMessage(snapshot);
+        setMessages((previousMessages) =>
+          sortMessagesByTimestamp([
+            // Doppelte Einträge vermeiden
+            ...previousMessages.filter((message) => message.id !== addedMessage.id),
+            addedMessage,
+          ])
+        );
       },
-      (error) => {
-        setErrorMessage(`Chat konnte nicht geladen werden: ${error.message}`);
-      }
+      handleListenerError
     );
 
-    // Listener beim Verlassen der Seite oder Nutzerwechsel abmelden
-    return unsubscribe;
+    // Geänderte Nachricht: passiert z. B., wenn der Server den echten
+    // Zeitstempel bestätigt (lokal steht zuerst nur ein Schätzwert)
+    const unsubscribeChanged = onChildChanged(
+      messagesQuery,
+      (snapshot) => {
+        const changedMessage = snapshotToMessage(snapshot);
+        setMessages((previousMessages) =>
+          sortMessagesByTimestamp(
+            previousMessages.map((message) =>
+              message.id === changedMessage.id ? changedMessage : message
+            )
+          )
+        );
+      },
+      handleListenerError
+    );
+
+    // Gelöschte Nachricht: beim "Chat löschen" kommt das für jede Nachricht
+    const unsubscribeRemoved = onChildRemoved(
+      messagesQuery,
+      (snapshot) => {
+        setMessages((previousMessages) =>
+          previousMessages.filter((message) => message.id !== snapshot.key)
+        );
+      },
+      handleListenerError
+    );
+
+    // Alle drei Listener beim Verlassen der Seite oder Nutzerwechsel abmelden
+    // und die Anzeige leeren, damit kein fremder Chat stehen bleibt
+    return () => {
+      unsubscribeAdded();
+      unsubscribeChanged();
+      unsubscribeRemoved();
+      setMessages([]);
+    };
   }, [user]);
 
   // Bei neuen Nachrichten automatisch nach unten scrollen
