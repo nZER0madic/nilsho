@@ -23,8 +23,35 @@ import {
 } from "firebase/database";
 import { auth, database } from "@/lib/firebase";
 
-// Platzhalter-Antwort, bis der KI-Agent angebunden ist
-const PLACEHOLDER_REPLY = "Dankeschön. Ich kümmere mich später drum.";
+// So viele der letzten Nachrichten gehen als Kontext an die KI
+const HISTORY_LIMIT = 20;
+
+// Fragt die KI über die eigene API-Route /api/chat.
+// Das Firebase-ID-Token beweist dem Server, dass der Nutzer eingeloggt ist.
+async function requestAiReply(
+  user: User,
+  history: { role: ChatRole; content: string }[]
+) {
+  const idToken = await user.getIdToken();
+
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ messages: history }),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    reply?: string;
+    error?: string;
+  };
+  if (!response.ok || !data.reply) {
+    throw new Error(data.error ?? "Die KI hat nicht geantwortet.");
+  }
+  return data.reply;
+}
 
 // Horizontale Streifen in der unteren Hälfte der Sonne, typisch für den 80er-Look
 // (gleiche Dekoration wie auf /auth)
@@ -183,10 +210,10 @@ export default function HomePage() {
     };
   }, [user]);
 
-  // Bei neuen Nachrichten automatisch nach unten scrollen
+  // Bei neuen Nachrichten (und beim "KI schreibt …"-Hinweis) nach unten scrollen
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isSending]);
 
   async function sendMessage() {
     if (!user || isSending) return;
@@ -198,6 +225,12 @@ export default function HomePage() {
     setErrorMessage("");
     const messagesRef = ref(database, getMessagesPath(user.uid));
 
+    // Verlauf für die KI: bisherige Nachrichten plus die neue
+    const history = [
+      ...messages.map((message) => ({ role: message.role, content: message.text })),
+      { role: "user" as const, content: trimmedText },
+    ].slice(-HISTORY_LIMIT);
+
     try {
       // 1. Nachricht des Nutzers speichern
       await push(messagesRef, {
@@ -207,16 +240,25 @@ export default function HomePage() {
       });
       // Eingabefeld erst leeren, wenn das Speichern geklappt hat
       setDraftText("");
-
-      // 2. Platzhalter-Antwort speichern.
-      // Hier wird später der Aufruf des KI-Agenten eingesetzt.
-      await push(messagesRef, {
-        role: "assistant",
-        text: PLACEHOLDER_REPLY,
-        createdAt: serverTimestamp(),
-      });
     } catch {
       setErrorMessage("Nachricht konnte nicht gespeichert werden.");
+      setIsSending(false);
+      return;
+    }
+
+    try {
+      // 2. KI fragen und die Antwort ebenfalls in Firebase speichern.
+      // Der Realtime-Listener zeigt sie dann automatisch an.
+      const reply = await requestAiReply(user, history);
+      await push(messagesRef, {
+        role: "assistant",
+        text: reply,
+        createdAt: serverTimestamp(),
+      });
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Die KI hat nicht geantwortet."
+      );
     } finally {
       setIsSending(false);
     }
@@ -356,6 +398,14 @@ export default function HomePage() {
                 </div>
               );
             })
+          )}
+          {/* Hinweis, solange auf die KI gewartet wird */}
+          {isSending && (
+            <div className="flex items-start">
+              <div className="animate-pulse rounded-2xl rounded-bl-sm border border-sky-200 bg-white/90 px-4 py-2 text-sky-900/60">
+                KI schreibt …
+              </div>
+            </div>
           )}
           <div ref={messagesEndRef} />
         </section>
